@@ -20,23 +20,31 @@
 //////////////////////////////////////////////////////////////////////////////////
 
 
-module alu(
-    input [31:0] a, // first operand
-    input [31:0] b, // second operand
-    input [2:0] alu_control, // which operation (comes from CU)
-    output reg [31:0] result, // reg bcz assiged it is set inside always
-    output zero // 1 when result is 0(used by beq)
-    );
-    
+// ALU: all RV32I arithmetic/logic operations.
+module alu (
+    input  [31:0]     a,
+    input  [31:0]     b,
+    input  [3:0]      alu_control,   // widened from 3 to 4 bits
+    output reg [31:0] result,
+    output            zero
+);
+
     always @(*) begin
-        case (alu_control) //like MUX
-            3'b000: result = a+b; //add(add,addi,lw,sw address)
-            3'b001: result = a-b; //subtract(sub,beq comp)
-            3'b010: result = a&b; //bitwise AND
-            3'b011: result = a|b; //bitwise OR
-            default: result = 32'b0; //covers unused codes & prevents accidental latches in synthesis
+        case (alu_control)
+            4'b0000: result = a + b;                                       // add
+            4'b0001: result = a - b;                                       // sub
+            4'b0010: result = a & b;                                       // and
+            4'b0011: result = a | b;                                       // or
+            4'b0100: result = a ^ b;                                       // xor
+            4'b0101: result = a << b[4:0];                                 // sll
+            4'b0110: result = a >> b[4:0];                                 // srl
+            4'b0111: result = $signed(a) >>> b[4:0];                       // sra
+            4'b1000: result = ($signed(a) < $signed(b)) ? 32'd1 : 32'd0;   // slt
+            4'b1001: result = (a < b) ? 32'd1 : 32'd0;                     // sltu
+            default: result = 32'b0;
         endcase
     end
-    
+
     assign zero = (result == 32'b0);
+
 endmodule
