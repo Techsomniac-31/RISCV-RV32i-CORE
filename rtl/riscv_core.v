@@ -28,7 +28,7 @@ module riscv_core (
     wire [31:0] instr, rd1, rd2, imm, alu_b, alu_result, mem_rdata, write_data;
     wire        zero;
     wire        RegWrite, MemRead, MemWrite, MemToReg, ALUSrc, Branch;
-    wire [2:0]  alu_control;
+    wire [3:0]  alu_control;
 
     // ---- Fetch ----
     imem u_imem (.addr(pc), .instr(instr));
