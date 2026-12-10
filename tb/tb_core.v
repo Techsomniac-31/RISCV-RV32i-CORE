@@ -28,7 +28,7 @@ module tb_core;
 
     always #5 clk = ~clk;
 
-    task check(input [31:0] got, input [31:0] expected, input [127:0] name);
+    task check(input [31:0] got, input [31:0] expected, input [255:0] name);
         begin
             if (got !== expected) begin
                 $display("FAIL %0s: got=%0d expected=%0d", name, got, expected);
@@ -43,7 +43,7 @@ module tb_core;
         $dumpvars(0, tb_core);
 
         #12 reset = 0;          // release reset between clock edges
-        #400;                   // let the program finish
+        #600;                   // let the program finish
 
         check(dut.u_rf.regs[1], 5, "x1");
         check(dut.u_rf.regs[2], 3, "x2");
@@ -75,6 +75,20 @@ module tb_core;
         check(dut.u_rf.regs[26], 1, "bge not taken");
         check(dut.u_rf.regs[27], 1, "bltu not taken");
         check(dut.u_rf.regs[28], 1, "bgeu not taken");
+        // ---- byte / halfword loads (registers) ----
+        check(dut.u_rf.regs[30], 32'd32897, "lhu x30 = 0x8081");
+        check(dut.u_rf.regs[31], 32'd119,   "lb  x31 = 0x77");
+        check(dut.u_rf.regs[13], 32'd30705, "lh  x13 = 0x77F1");
+
+        // ---- loads whose results were saved to memory ----
+        check(dut.u_dmem.mem[4],  32'h808177F1, "sw  full word");
+        check(dut.u_dmem.mem[8],  32'hFFFFFFF1, "lb  sign-extends");
+        check(dut.u_dmem.mem[9],  32'h000000F1, "lbu zero-extends");
+        check(dut.u_dmem.mem[10], 32'hFFFF8081, "lh  sign-extends");
+
+        // ---- byte / halfword stores ----
+        check(dut.u_dmem.mem[5],  32'hFF000300, "sb  two byte lanes");
+        check(dut.u_dmem.mem[6],  32'hFFFF0005, "sh  two halfwords");
 
         if (errors == 0) $display("ALL TESTS PASSED");
         else             $display("%0d TESTS FAILED", errors);

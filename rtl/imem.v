@@ -62,6 +62,26 @@ module imem (
         mem[39] = 32'h00100D93;   // addi x27, x0, 1
         mem[40] = 32'h01017463;   // bgeu x2,  x16, +8   (3 >= 0xFFFFFFFF false)
         mem[41] = 32'h00100E13;   // addi x28, x0, 1
+        // ---- Part 4: byte / halfword loads and stores ----
+        mem[42] = 32'h80817EB7;   // lui  x29, 0x80817
+        mem[43] = 32'h7F1E8E93;   // addi x29, x29, 0x7F1   -> x29 = 0x808177F1
+        mem[44] = 32'h01D02823;   // sw   x29, 16(x0)       -> mem word 4
+
+        mem[45] = 32'h01000F03;   // lb   x30, 16(x0)       -> 0xFFFFFFF1 (byte 0xF1, sign-extended)
+        mem[46] = 32'h01004F83;   // lbu  x31, 16(x0)       -> 0x000000F1
+        mem[47] = 32'h01201683;   // lh   x13, 18(x0)       -> 0xFFFF8081 (half 0x8081, sign-extended)
+        mem[48] = 32'h03E02023;   // sw   x30, 32(x0)       (save results to memory
+        mem[49] = 32'h03F02223;   // sw   x31, 36(x0)        so the registers can be
+        mem[50] = 32'h02D02423;   // sw   x13, 40(x0)        reused below)
+
+        mem[51] = 32'h01205F03;   // lhu  x30, 18(x0)       -> 0x00008081
+        mem[52] = 32'h01100F83;   // lb   x31, 17(x0)       -> 0x00000077 (positive byte)
+        mem[53] = 32'h01001683;   // lh   x13, 16(x0)       -> 0x000077F1 (positive half)
+
+        mem[54] = 32'h00200AA3;   // sb   x2,  21(x0)       -> byte 1 of word 5 = 0x03
+        mem[55] = 32'h01000BA3;   // sb   x16, 23(x0)       -> byte 3 of word 5 = 0xFF
+        mem[56] = 32'h01001D23;   // sh   x16, 26(x0)       -> upper half of word 6 = 0xFFFF
+        mem[57] = 32'h00101C23;   // sh   x1,  24(x0)       -> lower half of word 6 = 0x0005
     end
 
     assign instr = mem[addr[7:2]];   // word index = address / 4

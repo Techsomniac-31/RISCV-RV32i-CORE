@@ -37,8 +37,8 @@ module riscv_core (
     wire       branch_taken = Branch & cond;
 
     // ---- Memory ----
-    dmem u_dmem (.clk(clk), .mem_write(MemWrite), .addr(alu_result),
-                 .wdata(rd2), .rdata(mem_rdata));
+    dmem u_dmem (.clk(clk), .mem_write(MemWrite), .funct3(funct3),
+                 .addr(alu_result), .wdata(rd2), .rdata(mem_rdata));
 
     // ---- Write back ----
     wire [31:0] pc_plus4 = pc + 4;
