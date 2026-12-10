@@ -32,6 +32,36 @@ module imem (
         mem[13] = 32'h04000667;   // jalr  x12, 64(x0)  -> x12 = 56, jump to mem[16]
         mem[14] = 32'h06300713;   // addi  x14, x0, 99  (skipped)
         mem[16] = 32'h00700793;   // addi  x15, x0, 7
+        // ---- Part 3: all six branches ----
+        mem[17] = 32'hFFF00813;   // addi x16, x0, -1   (x16 = 0xFFFFFFFF)
+
+        // Taken branches: each skips an "addi xN,x0,99". xN must stay 0.
+        mem[18] = 32'h00108463;   // beq  x1,  x1,  +8   (5 == 5)
+        mem[19] = 32'h06300893;   // addi x17, x0, 99    (skipped)
+        mem[20] = 32'h00209463;   // bne  x1,  x2,  +8   (5 != 3)
+        mem[21] = 32'h06300913;   // addi x18, x0, 99    (skipped)
+        mem[22] = 32'h00184463;   // blt  x16, x1,  +8   (-1 < 5 signed)
+        mem[23] = 32'h06300993;   // addi x19, x0, 99    (skipped)
+        mem[24] = 32'h0020D463;   // bge  x1,  x2,  +8   (5 >= 3)
+        mem[25] = 32'h06300A13;   // addi x20, x0, 99    (skipped)
+        mem[26] = 32'h01016463;   // bltu x2,  x16, +8   (3 < 0xFFFFFFFF unsigned)
+        mem[27] = 32'h06300A93;   // addi x21, x0, 99    (skipped)
+        mem[28] = 32'h00187463;   // bgeu x16, x1,  +8   (0xFFFFFFFF >= 5 unsigned)
+        mem[29] = 32'h06300B13;   // addi x22, x0, 99    (skipped)
+
+        // Not-taken branches: the next addi runs. xM must become 1.
+        mem[30] = 32'h00208463;   // beq  x1,  x2,  +8   (5 == 3 false)
+        mem[31] = 32'h00100B93;   // addi x23, x0, 1
+        mem[32] = 32'h00109463;   // bne  x1,  x1,  +8   (5 != 5 false)
+        mem[33] = 32'h00100C13;   // addi x24, x0, 1
+        mem[34] = 32'h0100C463;   // blt  x1,  x16, +8   (5 < -1 false)
+        mem[35] = 32'h00100C93;   // addi x25, x0, 1
+        mem[36] = 32'h00185463;   // bge  x16, x1,  +8   (-1 >= 5 false)
+        mem[37] = 32'h00100D13;   // addi x26, x0, 1
+        mem[38] = 32'h00286463;   // bltu x16, x2,  +8   (0xFFFFFFFF < 3 false)
+        mem[39] = 32'h00100D93;   // addi x27, x0, 1
+        mem[40] = 32'h01017463;   // bgeu x2,  x16, +8   (3 >= 0xFFFFFFFF false)
+        mem[41] = 32'h00100E13;   // addi x28, x0, 1
     end
 
     assign instr = mem[addr[7:2]];   // word index = address / 4

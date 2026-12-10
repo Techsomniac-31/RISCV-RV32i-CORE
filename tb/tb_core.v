@@ -43,7 +43,7 @@ module tb_core;
         $dumpvars(0, tb_core);
 
         #12 reset = 0;          // release reset between clock edges
-        #200;                   // let the program finish
+        #400;                   // let the program finish
 
         check(dut.u_rf.regs[1], 5, "x1");
         check(dut.u_rf.regs[2], 3, "x2");
@@ -59,7 +59,22 @@ module tb_core;
         check(dut.u_rf.regs[11], 32'd1,        "x11");
         check(dut.u_rf.regs[12], 32'd56,       "x12 (jalr return addr)");
         check(dut.u_rf.regs[14], 32'd0,        "x14 (skipped by jalr)");
-        check(dut.u_rf.regs[15], 32'd7,        "x15");
+        check(dut.u_rf.regs[15], 32'd7,        "x15");        
+        check(dut.u_rf.regs[16], 32'hFFFFFFFF, "x16 = -1");
+
+        check(dut.u_rf.regs[17], 0, "beq taken");
+        check(dut.u_rf.regs[18], 0, "bne taken");
+        check(dut.u_rf.regs[19], 0, "blt taken");
+        check(dut.u_rf.regs[20], 0, "bge taken");
+        check(dut.u_rf.regs[21], 0, "bltu taken");
+        check(dut.u_rf.regs[22], 0, "bgeu taken");
+
+        check(dut.u_rf.regs[23], 1, "beq not taken");
+        check(dut.u_rf.regs[24], 1, "bne not taken");
+        check(dut.u_rf.regs[25], 1, "blt not taken");
+        check(dut.u_rf.regs[26], 1, "bge not taken");
+        check(dut.u_rf.regs[27], 1, "bltu not taken");
+        check(dut.u_rf.regs[28], 1, "bgeu not taken");
 
         if (errors == 0) $display("ALL TESTS PASSED");
         else             $display("%0d TESTS FAILED", errors);

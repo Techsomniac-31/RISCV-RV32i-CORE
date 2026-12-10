@@ -84,12 +84,16 @@ module control (
             7'b0100011: begin                      // sw
                 MemWrite = 1; ALUSrc = 1;
             end
-
-            7'b1100011: begin                      // beq
+            7'b1100011: begin                      // all branches
                 Branch = 1;
-                alu_control = 4'b0001;             // subtract to compare
+                case (funct3[2:1])
+                    2'b00:   alu_control = 4'b0001;   // beq, bne: subtract
+                    2'b10:   alu_control = 4'b1000;   // blt, bge: slt
+                    2'b11:   alu_control = 4'b1001;   // bltu, bgeu: sltu
+                    default: alu_control = 4'b0001;
+                endcase
             end
-                        7'b0110111: begin RegWrite = 1; Lui = 1; end               // lui
+            7'b0110111: begin RegWrite = 1; Lui = 1; end               // lui
             7'b0010111: begin RegWrite = 1; Auipc = 1; ALUSrc = 1; end // auipc
             7'b1101111: begin RegWrite = 1; Jal = 1; end               // jal
             7'b1100111: begin RegWrite = 1; Jalr = 1; end              // jalr

@@ -25,10 +25,16 @@ module riscv_core (
                   .wd(write_data), .rd1(rd1), .rd2(rd2));
 
     // ---- Execute ----
-    assign alu_a = Auipc ? pc  : rd1;       // auipc adds to the PC
+    assign alu_a = Auipc ? pc  : rd1;
     assign alu_b = ALUSrc ? imm : rd2;
     alu u_alu (.a(alu_a), .b(alu_b), .alu_control(alu_control),
                .result(alu_result), .zero(zero));
+
+    // ---- Branch decision (new) ----
+    wire [2:0] funct3       = instr[14:12];
+    wire       invert       = funct3[0] ^ funct3[2];
+    wire       cond         = invert ? ~zero : zero;
+    wire       branch_taken = Branch & cond;
 
     // ---- Memory ----
     dmem u_dmem (.clk(clk), .mem_write(MemWrite), .addr(alu_result),
@@ -36,16 +42,16 @@ module riscv_core (
 
     // ---- Write back ----
     wire [31:0] pc_plus4 = pc + 4;
-    assign write_data = (Jal | Jalr) ? pc_plus4 :     // return address
-                        Lui          ? imm      :     // lui: just the constant
+    assign write_data = (Jal | Jalr) ? pc_plus4 :
+                        Lui          ? imm      :
                         MemToReg     ? mem_rdata :
                                        alu_result;
 
     // ---- Next PC ----
-    wire [31:0] jalr_target = (rd1 + imm) & 32'hFFFFFFFE;   // clear bit 0
-    wire [31:0] pc_next = Jalr                    ? jalr_target :
-                          (Jal | (Branch & zero)) ? (pc + imm)  :
-                                                    pc_plus4;
+    wire [31:0] jalr_target = (rd1 + imm) & 32'hFFFFFFFE;
+    wire [31:0] pc_next = Jalr                  ? jalr_target :
+                          (Jal | branch_taken)  ? (pc + imm)  :
+                                                  pc_plus4;
 
     always @(posedge clk)
         if (reset) pc <= 32'b0;
