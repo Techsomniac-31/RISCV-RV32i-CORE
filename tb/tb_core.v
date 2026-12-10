@@ -43,7 +43,7 @@ module tb_core;
         $dumpvars(0, tb_core);
 
         #12 reset = 0;          // release reset between clock edges
-        #100;                   // let the program finish
+        #200;                   // let the program finish
 
         check(dut.u_rf.regs[1], 5, "x1");
         check(dut.u_rf.regs[2], 3, "x2");
@@ -52,6 +52,14 @@ module tb_core;
         check(dut.u_rf.regs[5], 0, "x5 (skipped by beq)");
         check(dut.u_rf.regs[6], 1, "x6");
         check(dut.u_dmem.mem[0], 8, "memory[0]");
+        check(dut.u_rf.regs[7],  32'h12345000, "x7 (lui)");
+        check(dut.u_rf.regs[8],  32'd4132,     "x8 (auipc = 36+4096)");
+        check(dut.u_rf.regs[9],  32'd44,       "x9 (jal return addr)");
+        check(dut.u_rf.regs[10], 32'd0,        "x10 (skipped by jal)");
+        check(dut.u_rf.regs[11], 32'd1,        "x11");
+        check(dut.u_rf.regs[12], 32'd56,       "x12 (jalr return addr)");
+        check(dut.u_rf.regs[14], 32'd0,        "x14 (skipped by jalr)");
+        check(dut.u_rf.regs[15], 32'd7,        "x15");
 
         if (errors == 0) $display("ALL TESTS PASSED");
         else             $display("%0d TESTS FAILED", errors);

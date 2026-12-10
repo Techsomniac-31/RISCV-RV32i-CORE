@@ -30,6 +30,10 @@ module control (
     output reg        MemToReg,
     output reg        ALUSrc,
     output reg        Branch,
+    output reg        Lui,
+    output reg        Auipc,
+    output reg        Jal,
+    output reg        Jalr,
     output reg [3:0]  alu_control      // widened to 4 bits
 );
 
@@ -57,6 +61,7 @@ module control (
         // Defaults: every output gets a value in every case (no latches)
         RegWrite = 0; MemRead = 0; MemWrite = 0;
         MemToReg = 0; ALUSrc = 0;  Branch = 0;
+        Lui = 0; Auipc = 0; Jal = 0; Jalr = 0;
         alu_control = 4'b0000;
 
         case (opcode)
@@ -84,6 +89,10 @@ module control (
                 Branch = 1;
                 alu_control = 4'b0001;             // subtract to compare
             end
+                        7'b0110111: begin RegWrite = 1; Lui = 1; end               // lui
+            7'b0010111: begin RegWrite = 1; Auipc = 1; ALUSrc = 1; end // auipc
+            7'b1101111: begin RegWrite = 1; Jal = 1; end               // jal
+            7'b1100111: begin RegWrite = 1; Jalr = 1; end              // jalr
 
             default: ;
         endcase
