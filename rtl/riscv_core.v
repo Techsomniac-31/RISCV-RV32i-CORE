@@ -1,6 +1,7 @@
 module riscv_core (
-    input clk,
-    input reset
+    input         clk,
+    input         reset,
+    output [31:0] dbg
 );
     reg  [31:0] pc;
     wire [31:0] instr, rd1, rd2, imm, alu_a, alu_b, alu_result, mem_rdata, write_data;
@@ -56,4 +57,5 @@ module riscv_core (
     always @(posedge clk)
         if (reset) pc <= 32'b0;
         else       pc <= pc_next;
+    assign dbg = pc ^ write_data ^ mem_rdata;
 endmodule
