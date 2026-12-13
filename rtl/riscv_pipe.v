@@ -4,26 +4,50 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     input         reset,
     output [31:0] dbg
 );
-    // ================= IF =================
+    // ---------- pipeline registers (declared first) ----------
     reg  [31:0] pc;
+    reg  [31:0] id_pc, id_instr;
+    reg  [31:0] ex_pc, ex_rd1, ex_rd2, ex_imm;
+    reg  [4:0]  ex_rs1, ex_rs2, ex_rd;
+    reg  [2:0]  ex_funct3;
+    reg  [3:0]  ex_alu_control;
+    reg         ex_RegWrite, ex_MemWrite, ex_MemToReg, ex_ALUSrc;
+    reg         ex_Lui, ex_Auipc, ex_link;
+    reg  [31:0] mem_alu, mem_wdata;
+    reg  [4:0]  mem_rd;
+    reg  [2:0]  mem_funct3;
+    reg         mem_RegWrite, mem_MemWrite, mem_MemToReg;
+    reg  [31:0] wb_alu, wb_rdata;
+    reg  [4:0]  wb_rd;
+    reg         wb_RegWrite, wb_MemToReg;
+
+    // ================= WB value (used by earlier stages too) =================
+    wire [31:0] wb_data = wb_MemToReg ? wb_rdata : wb_alu;
+
+    // ================= IF =================
+    wire        stall;
     wire [31:0] if_instr;
     imem #(.FILE(FILE)) u_imem (.addr(pc), .instr(if_instr));
 
     always @(posedge clk)
-        if (reset) pc <= 32'b0;
-        else       pc <= pc + 4;
+        if (reset)       pc <= 32'b0;
+        else if (!stall) pc <= pc + 4;
 
     // ---------- IF/ID ----------
-    reg [31:0] id_pc, id_instr;
     always @(posedge clk)
-        if (reset) begin id_pc <= 0; id_instr <= 32'h00000013; end
-        else       begin id_pc <= pc; id_instr <= if_instr; end
+        if (reset) begin
+            id_pc <= 0; id_instr <= 32'h00000013;
+        end else if (!stall) begin
+            id_pc <= pc; id_instr <= if_instr;
+        end
 
     // ================= ID =================
     wire        RegWrite, MemRead, MemWrite, MemToReg, ALUSrc, Branch;
     wire        Lui, Auipc, Jal, Jalr;
     wire [3:0]  alu_control;
-    wire [31:0] imm, rd1, rd2;
+    wire [31:0] imm, rf_rd1, rf_rd2;
+    wire [4:0]  id_rs1 = id_instr[19:15];
+    wire [4:0]  id_rs2 = id_instr[24:20];
 
     control u_ctrl (.instr(id_instr), .RegWrite(RegWrite), .MemRead(MemRead),
                     .MemWrite(MemWrite), .MemToReg(MemToReg), .ALUSrc(ALUSrc),
@@ -31,29 +55,29 @@ module riscv_pipe #(parameter FILE = "program.mem") (
                     .Jalr(Jalr), .alu_control(alu_control));
     imm_gen u_imm (.instr(id_instr), .imm(imm));
 
-    // write port is driven from the WB stage (below)
-    wire        wb_we;
-    wire [4:0]  wb_rd_w;
-    wire [31:0] wb_data;
-    regfile u_rf (.clk(clk), .we(wb_we),
-                  .rs1(id_instr[19:15]), .rs2(id_instr[24:20]),
-                  .rd(wb_rd_w), .wd(wb_data), .rd1(rd1), .rd2(rd2));
+    regfile u_rf (.clk(clk), .we(wb_RegWrite),
+                  .rs1(id_rs1), .rs2(id_rs2),
+                  .rd(wb_rd), .wd(wb_data), .rd1(rf_rd1), .rd2(rf_rd2));
 
-    // ---------- ID/EX ----------
-    reg [31:0] ex_pc, ex_rd1, ex_rd2, ex_imm;
-    reg [4:0]  ex_rd;
-    reg [2:0]  ex_funct3;
-    reg [3:0]  ex_alu_control;
-    reg        ex_RegWrite, ex_MemWrite, ex_MemToReg, ex_ALUSrc;
-    reg        ex_Lui, ex_Auipc, ex_link;
+    // Bypass: WB writes a register in the same cycle ID reads it
+    wire [31:0] id_rd1 = (wb_RegWrite && wb_rd != 0 && wb_rd == id_rs1) ? wb_data : rf_rd1;
+    wire [31:0] id_rd2 = (wb_RegWrite && wb_rd != 0 && wb_rd == id_rs2) ? wb_data : rf_rd2;
+
+    // Load-use hazard: the instruction in EX is a load and ID needs its result
+    assign stall = ex_MemToReg && (ex_rd != 0) &&
+                   (ex_rd == id_rs1 || ex_rd == id_rs2);
+
+    // ---------- ID/EX (a stall inserts a bubble: all zeros) ----------
     always @(posedge clk) begin
-        if (reset) begin
+        if (reset || stall) begin
             ex_pc <= 0; ex_rd1 <= 0; ex_rd2 <= 0; ex_imm <= 0;
-            ex_rd <= 0; ex_funct3 <= 0; ex_alu_control <= 0;
+            ex_rs1 <= 0; ex_rs2 <= 0; ex_rd <= 0; ex_funct3 <= 0;
+            ex_alu_control <= 0;
             ex_RegWrite <= 0; ex_MemWrite <= 0; ex_MemToReg <= 0;
             ex_ALUSrc <= 0; ex_Lui <= 0; ex_Auipc <= 0; ex_link <= 0;
         end else begin
-            ex_pc <= id_pc; ex_rd1 <= rd1; ex_rd2 <= rd2; ex_imm <= imm;
+            ex_pc <= id_pc; ex_rd1 <= id_rd1; ex_rd2 <= id_rd2; ex_imm <= imm;
+            ex_rs1 <= id_rs1; ex_rs2 <= id_rs2;
             ex_rd <= id_instr[11:7]; ex_funct3 <= id_instr[14:12];
             ex_alu_control <= alu_control;
             ex_RegWrite <= RegWrite; ex_MemWrite <= MemWrite;
@@ -63,8 +87,19 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     end
 
     // ================= EX =================
-    wire [31:0] alu_a = ex_Auipc ? ex_pc  : ex_rd1;
-    wire [31:0] alu_b = ex_ALUSrc ? ex_imm : ex_rd2;
+    // Forwarding: newest value wins (MEM stage beats WB stage)
+    reg [31:0] fwd_a, fwd_b;
+    always @(*) begin
+        fwd_a = ex_rd1;
+        fwd_b = ex_rd2;
+        if (wb_RegWrite  && wb_rd  != 0 && wb_rd  == ex_rs1) fwd_a = wb_data;
+        if (wb_RegWrite  && wb_rd  != 0 && wb_rd  == ex_rs2) fwd_b = wb_data;
+        if (mem_RegWrite && mem_rd != 0 && mem_rd == ex_rs1) fwd_a = mem_alu;
+        if (mem_RegWrite && mem_rd != 0 && mem_rd == ex_rs2) fwd_b = mem_alu;
+    end
+
+    wire [31:0] alu_a = ex_Auipc ? ex_pc  : fwd_a;
+    wire [31:0] alu_b = ex_ALUSrc ? ex_imm : fwd_b;
     wire [31:0] alu_result;
     wire        zero;
     alu u_alu (.a(alu_a), .b(alu_b), .alu_control(ex_alu_control),
@@ -74,16 +109,12 @@ module riscv_pipe #(parameter FILE = "program.mem") (
                          ex_Lui  ? ex_imm      : alu_result;
 
     // ---------- EX/MEM ----------
-    reg [31:0] mem_alu, mem_wdata;
-    reg [4:0]  mem_rd;
-    reg [2:0]  mem_funct3;
-    reg        mem_RegWrite, mem_MemWrite, mem_MemToReg;
     always @(posedge clk) begin
         if (reset) begin
             mem_alu <= 0; mem_wdata <= 0; mem_rd <= 0; mem_funct3 <= 0;
             mem_RegWrite <= 0; mem_MemWrite <= 0; mem_MemToReg <= 0;
         end else begin
-            mem_alu <= ex_out; mem_wdata <= ex_rd2; mem_rd <= ex_rd;
+            mem_alu <= ex_out; mem_wdata <= fwd_b; mem_rd <= ex_rd;
             mem_funct3 <= ex_funct3;
             mem_RegWrite <= ex_RegWrite; mem_MemWrite <= ex_MemWrite;
             mem_MemToReg <= ex_MemToReg;
@@ -96,9 +127,6 @@ module riscv_pipe #(parameter FILE = "program.mem") (
                  .addr(mem_alu), .wdata(mem_wdata), .rdata(mem_rdata));
 
     // ---------- MEM/WB ----------
-    reg [31:0] wb_alu, wb_rdata;
-    reg [4:0]  wb_rd;
-    reg        wb_RegWrite, wb_MemToReg;
     always @(posedge clk) begin
         if (reset) begin
             wb_alu <= 0; wb_rdata <= 0; wb_rd <= 0;
@@ -108,11 +136,6 @@ module riscv_pipe #(parameter FILE = "program.mem") (
             wb_RegWrite <= mem_RegWrite; wb_MemToReg <= mem_MemToReg;
         end
     end
-
-    // ================= WB =================
-    assign wb_data = wb_MemToReg ? wb_rdata : wb_alu;
-    assign wb_we   = wb_RegWrite;
-    assign wb_rd_w = wb_rd;
 
     assign dbg = pc ^ wb_data;
 endmodule
