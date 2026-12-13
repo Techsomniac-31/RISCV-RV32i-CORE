@@ -37,14 +37,15 @@ module riscv_pipe #(parameter FILE = "program.mem") (
         if (reset)        pc <= 32'b0;
         else if (take_ex) pc <= ex_target;
         else if (!stall)  pc <= pc + 4;
-
+        
     // ---------- IF/ID ----------
     always @(posedge clk)
-        if (reset || take_ex) begin
-            id_pc <= 0; id_instr <= 32'h00000013;      // bubble (nop)
-        end else if (!stall) begin
-            id_pc <= pc; id_instr <= if_instr;
-        end
+        if (reset || take_ex)  id_instr <= 32'h00000013;   // bubble (nop)
+        else if (!stall)       id_instr <= if_instr;
+
+    always @(posedge clk)
+        if (reset)            id_pc <= 0;
+        else if (!stall)      id_pc <= pc;
 
     // ================= ID =================
     wire        RegWrite, MemRead, MemWrite, MemToReg, ALUSrc, Branch;
@@ -119,11 +120,23 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     wire [31:0] ex_out = ex_link ? (ex_pc + 4) :
                          ex_Lui  ? ex_imm      : alu_result;
 
-    // ---- Branch decision and redirect ----
-    wire invert       = ex_funct3[0] ^ ex_funct3[2];
-    wire cond         = invert ? ~zero : zero;
-    wire branch_taken = ex_Branch & cond;
-
+        // ---- Branch decision: dedicated comparator (does not use the ALU) ----
+    wire eq  = (fwd_a == fwd_b);
+    wire lt  = ($signed(fwd_a) < $signed(fwd_b));
+    wire ltu = (fwd_a < fwd_b);
+    reg  br_cond;
+    always @(*) begin
+        case (ex_funct3)
+            3'b000:  br_cond = eq;      // beq
+            3'b001:  br_cond = ~eq;     // bne
+            3'b100:  br_cond = lt;      // blt
+            3'b101:  br_cond = ~lt;     // bge
+            3'b110:  br_cond = ltu;     // bltu
+            3'b111:  br_cond = ~ltu;    // bgeu
+            default: br_cond = 1'b0;
+        endcase
+    end
+    wire branch_taken = ex_Branch & br_cond;
     assign take_ex   = ex_Jal | ex_Jalr | branch_taken;
     assign ex_target = ex_Jalr ? ((fwd_a + ex_imm) & 32'hFFFFFFFE)
                                : (ex_pc + ex_imm);
