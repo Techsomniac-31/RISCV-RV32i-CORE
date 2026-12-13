@@ -70,24 +70,31 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     assign stall = ex_MemToReg && (ex_rd != 0) &&
                    (ex_rd == id_rs1 || ex_rd == id_rs2);
 
-    // ---------- ID/EX (stall or flush inserts a bubble) ----------
+       // ---------- ID/EX ----------
+    // A stall or flush clears only the control bits. Data fields always load,
+    // because a bubble with every control bit at 0 cannot do anything.
     always @(posedge clk) begin
-        if (reset || stall || take_ex) begin
+        if (reset) begin
             ex_pc <= 0; ex_rd1 <= 0; ex_rd2 <= 0; ex_imm <= 0;
             ex_rs1 <= 0; ex_rs2 <= 0; ex_rd <= 0; ex_funct3 <= 0;
-            ex_alu_control <= 0;
+            ex_alu_control <= 0; ex_ALUSrc <= 0;
+            ex_Lui <= 0; ex_Auipc <= 0; ex_link <= 0;
             ex_RegWrite <= 0; ex_MemWrite <= 0; ex_MemToReg <= 0;
-            ex_ALUSrc <= 0; ex_Lui <= 0; ex_Auipc <= 0; ex_link <= 0;
             ex_Branch <= 0; ex_Jal <= 0; ex_Jalr <= 0;
         end else begin
             ex_pc <= id_pc; ex_rd1 <= id_rd1; ex_rd2 <= id_rd2; ex_imm <= imm;
             ex_rs1 <= id_rs1; ex_rs2 <= id_rs2;
             ex_rd <= id_instr[11:7]; ex_funct3 <= id_instr[14:12];
-            ex_alu_control <= alu_control;
-            ex_RegWrite <= RegWrite; ex_MemWrite <= MemWrite;
-            ex_MemToReg <= MemToReg; ex_ALUSrc <= ALUSrc;
+            ex_alu_control <= alu_control; ex_ALUSrc <= ALUSrc;
             ex_Lui <= Lui; ex_Auipc <= Auipc; ex_link <= Jal | Jalr;
-            ex_Branch <= Branch; ex_Jal <= Jal; ex_Jalr <= Jalr;
+            if (stall || take_ex) begin
+                ex_RegWrite <= 0; ex_MemWrite <= 0; ex_MemToReg <= 0;
+                ex_Branch <= 0; ex_Jal <= 0; ex_Jalr <= 0;
+            end else begin
+                ex_RegWrite <= RegWrite; ex_MemWrite <= MemWrite;
+                ex_MemToReg <= MemToReg;
+                ex_Branch <= Branch; ex_Jal <= Jal; ex_Jalr <= Jalr;
+            end
         end
     end
 
