@@ -13,6 +13,7 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     reg  [3:0]  ex_alu_control;
     reg         ex_RegWrite, ex_MemWrite, ex_MemToReg, ex_ALUSrc;
     reg         ex_Lui, ex_Auipc, ex_link;
+    reg         ex_Branch, ex_Jal, ex_Jalr;
     reg  [31:0] mem_alu, mem_wdata;
     reg  [4:0]  mem_rd;
     reg  [2:0]  mem_funct3;
@@ -21,22 +22,26 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     reg  [4:0]  wb_rd;
     reg         wb_RegWrite, wb_MemToReg;
 
-    // ================= WB value (used by earlier stages too) =================
+    wire        take_ex;          // EX decided: redirect the PC
+    wire [31:0] ex_target;        // where to go
+    wire        stall;
+
+    // ================= WB value =================
     wire [31:0] wb_data = wb_MemToReg ? wb_rdata : wb_alu;
 
     // ================= IF =================
-    wire        stall;
     wire [31:0] if_instr;
     imem #(.FILE(FILE)) u_imem (.addr(pc), .instr(if_instr));
 
     always @(posedge clk)
-        if (reset)       pc <= 32'b0;
-        else if (!stall) pc <= pc + 4;
+        if (reset)        pc <= 32'b0;
+        else if (take_ex) pc <= ex_target;
+        else if (!stall)  pc <= pc + 4;
 
     // ---------- IF/ID ----------
     always @(posedge clk)
-        if (reset) begin
-            id_pc <= 0; id_instr <= 32'h00000013;
+        if (reset || take_ex) begin
+            id_pc <= 0; id_instr <= 32'h00000013;      // bubble (nop)
         end else if (!stall) begin
             id_pc <= pc; id_instr <= if_instr;
         end
@@ -59,22 +64,21 @@ module riscv_pipe #(parameter FILE = "program.mem") (
                   .rs1(id_rs1), .rs2(id_rs2),
                   .rd(wb_rd), .wd(wb_data), .rd1(rf_rd1), .rd2(rf_rd2));
 
-    // Bypass: WB writes a register in the same cycle ID reads it
     wire [31:0] id_rd1 = (wb_RegWrite && wb_rd != 0 && wb_rd == id_rs1) ? wb_data : rf_rd1;
     wire [31:0] id_rd2 = (wb_RegWrite && wb_rd != 0 && wb_rd == id_rs2) ? wb_data : rf_rd2;
 
-    // Load-use hazard: the instruction in EX is a load and ID needs its result
     assign stall = ex_MemToReg && (ex_rd != 0) &&
                    (ex_rd == id_rs1 || ex_rd == id_rs2);
 
-    // ---------- ID/EX (a stall inserts a bubble: all zeros) ----------
+    // ---------- ID/EX (stall or flush inserts a bubble) ----------
     always @(posedge clk) begin
-        if (reset || stall) begin
+        if (reset || stall || take_ex) begin
             ex_pc <= 0; ex_rd1 <= 0; ex_rd2 <= 0; ex_imm <= 0;
             ex_rs1 <= 0; ex_rs2 <= 0; ex_rd <= 0; ex_funct3 <= 0;
             ex_alu_control <= 0;
             ex_RegWrite <= 0; ex_MemWrite <= 0; ex_MemToReg <= 0;
             ex_ALUSrc <= 0; ex_Lui <= 0; ex_Auipc <= 0; ex_link <= 0;
+            ex_Branch <= 0; ex_Jal <= 0; ex_Jalr <= 0;
         end else begin
             ex_pc <= id_pc; ex_rd1 <= id_rd1; ex_rd2 <= id_rd2; ex_imm <= imm;
             ex_rs1 <= id_rs1; ex_rs2 <= id_rs2;
@@ -83,11 +87,11 @@ module riscv_pipe #(parameter FILE = "program.mem") (
             ex_RegWrite <= RegWrite; ex_MemWrite <= MemWrite;
             ex_MemToReg <= MemToReg; ex_ALUSrc <= ALUSrc;
             ex_Lui <= Lui; ex_Auipc <= Auipc; ex_link <= Jal | Jalr;
+            ex_Branch <= Branch; ex_Jal <= Jal; ex_Jalr <= Jalr;
         end
     end
 
     // ================= EX =================
-    // Forwarding: newest value wins (MEM stage beats WB stage)
     reg [31:0] fwd_a, fwd_b;
     always @(*) begin
         fwd_a = ex_rd1;
@@ -107,6 +111,15 @@ module riscv_pipe #(parameter FILE = "program.mem") (
 
     wire [31:0] ex_out = ex_link ? (ex_pc + 4) :
                          ex_Lui  ? ex_imm      : alu_result;
+
+    // ---- Branch decision and redirect ----
+    wire invert       = ex_funct3[0] ^ ex_funct3[2];
+    wire cond         = invert ? ~zero : zero;
+    wire branch_taken = ex_Branch & cond;
+
+    assign take_ex   = ex_Jal | ex_Jalr | branch_taken;
+    assign ex_target = ex_Jalr ? ((fwd_a + ex_imm) & 32'hFFFFFFFE)
+                               : (ex_pc + ex_imm);
 
     // ---------- EX/MEM ----------
     always @(posedge clk) begin
