@@ -54,12 +54,13 @@ Vivado 2025.2, post-synthesis, xc7a12ticsg325-1L, 10 ns clock constraint.
 
 | Metric | Single-cycle | 5-stage pipeline |
 |---|---|---|
-| WNS at 10 ns | -1.787 ns | +0.734 ns |
-| Estimated min period | about 11.8 ns | about 9.27 ns |
-| LUTs | 623 | 1148 |
-| Flip-flops | 32 | 394 |
+| WNS at 10 ns, post-synthesis | -1.787 ns | +1.669 ns |
+| Est. min period, post-synthesis | about 11.8 ns | about 8.33 ns |
+| WNS at 10 ns, implemented | (to measure) | +0.591 ns |
+| Est. min period, implemented | (to measure) | about 9.41 ns |
+| LUTs (implemented) | (to measure) | 1036 |
+| Flip-flops (implemented) | (to measure) | 388 |
 | Cycles for `program.mem` | 48 | 67 |
-| Time for `program.mem` | about 566 ns | about 621 ns |
 
 `program.mem` is branch-heavy (9 taken branches or jumps in 48 instructions), and each costs 2 cycles in the pipeline, so on this program the pipeline is still about 10% slower. Fewer taken branches would favour the pipeline. See `docs/results.md` for the optimization history.
 
