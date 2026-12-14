@@ -1,4 +1,3 @@
-`timescale 1ns / 1ps
 module riscv_pipe #(parameter FILE = "program.mem") (
     input         clk,
     input         reset,
