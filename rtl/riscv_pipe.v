@@ -14,6 +14,7 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     reg         ex_RegWrite, ex_MemWrite, ex_MemToReg, ex_ALUSrc;
     reg         ex_Lui, ex_Auipc, ex_link;
     reg         ex_Branch, ex_Jal, ex_Jalr;
+    reg         ex_fa_mem, ex_fa_wb, ex_fb_mem, ex_fb_wb;
     reg  [31:0] mem_alu, mem_wdata;
     reg  [4:0]  mem_rd;
     reg  [2:0]  mem_funct3;
@@ -67,6 +68,10 @@ module riscv_pipe #(parameter FILE = "program.mem") (
 
     wire [31:0] id_rd1 = (wb_RegWrite && wb_rd != 0 && wb_rd == id_rs1) ? wb_data : rf_rd1;
     wire [31:0] id_rd2 = (wb_RegWrite && wb_rd != 0 && wb_rd == id_rs2) ? wb_data : rf_rd2;
+    wire sel_a_mem = ex_RegWrite  && ex_rd  != 0 && ex_rd  == id_rs1;
+    wire sel_b_mem = ex_RegWrite  && ex_rd  != 0 && ex_rd  == id_rs2;
+    wire sel_a_wb  = mem_RegWrite && mem_rd != 0 && mem_rd == id_rs1;
+    wire sel_b_wb  = mem_RegWrite && mem_rd != 0 && mem_rd == id_rs2;
 
     assign stall = ex_MemToReg && (ex_rd != 0) &&
                    (ex_rd == id_rs1 || ex_rd == id_rs2);
@@ -74,6 +79,7 @@ module riscv_pipe #(parameter FILE = "program.mem") (
        // ---------- ID/EX ----------
     // A stall or flush clears only the control bits. Data fields always load,
     // because a bubble with every control bit at 0 cannot do anything.
+        // ---------- ID/EX ----------
     always @(posedge clk) begin
         if (reset) begin
             ex_pc <= 0; ex_rd1 <= 0; ex_rd2 <= 0; ex_imm <= 0;
@@ -82,12 +88,15 @@ module riscv_pipe #(parameter FILE = "program.mem") (
             ex_Lui <= 0; ex_Auipc <= 0; ex_link <= 0;
             ex_RegWrite <= 0; ex_MemWrite <= 0; ex_MemToReg <= 0;
             ex_Branch <= 0; ex_Jal <= 0; ex_Jalr <= 0;
+            ex_fa_mem <= 0; ex_fa_wb <= 0; ex_fb_mem <= 0; ex_fb_wb <= 0;
         end else begin
             ex_pc <= id_pc; ex_rd1 <= id_rd1; ex_rd2 <= id_rd2; ex_imm <= imm;
             ex_rs1 <= id_rs1; ex_rs2 <= id_rs2;
             ex_rd <= id_instr[11:7]; ex_funct3 <= id_instr[14:12];
             ex_alu_control <= alu_control; ex_ALUSrc <= ALUSrc;
             ex_Lui <= Lui; ex_Auipc <= Auipc; ex_link <= Jal | Jalr;
+            ex_fa_mem <= sel_a_mem; ex_fa_wb <= sel_a_wb;
+            ex_fb_mem <= sel_b_mem; ex_fb_wb <= sel_b_wb;
             if (stall || take_ex) begin
                 ex_RegWrite <= 0; ex_MemWrite <= 0; ex_MemToReg <= 0;
                 ex_Branch <= 0; ex_Jal <= 0; ex_Jalr <= 0;
@@ -104,10 +113,10 @@ module riscv_pipe #(parameter FILE = "program.mem") (
     always @(*) begin
         fwd_a = ex_rd1;
         fwd_b = ex_rd2;
-        if (wb_RegWrite  && wb_rd  != 0 && wb_rd  == ex_rs1) fwd_a = wb_data;
-        if (wb_RegWrite  && wb_rd  != 0 && wb_rd  == ex_rs2) fwd_b = wb_data;
-        if (mem_RegWrite && mem_rd != 0 && mem_rd == ex_rs1) fwd_a = mem_alu;
-        if (mem_RegWrite && mem_rd != 0 && mem_rd == ex_rs2) fwd_b = mem_alu;
+        if (ex_fa_wb)  fwd_a = wb_data;
+        if (ex_fb_wb)  fwd_b = wb_data;
+        if (ex_fa_mem) fwd_a = mem_alu;      // newest value wins
+        if (ex_fb_mem) fwd_b = mem_alu;
     end
 
     wire [31:0] alu_a = ex_Auipc ? ex_pc  : fwd_a;
