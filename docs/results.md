@@ -6,6 +6,7 @@
 | Pipeline v1 | -2.571 ns | write-back data to ID/EX reset pins, fanout 156 | 1039 | 394 |
 | Flush clears only control bits | -2.492 ns | same chain, fanout 109 | 1040 | 394 |
 | Dedicated branch comparator | +0.734 ns | wb_rd to IF/ID reset pins, fanout 97 | 1148 | 394 |
+| Forwarding selects registered in ID | +1.669 ns synth / +0.591 ns impl | wb_rdata to id_instr reset, fanout 35 |
 
 ## Lessons
 
