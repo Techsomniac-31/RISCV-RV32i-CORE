@@ -34,6 +34,9 @@ module control (
     output reg        Auipc,
     output reg        Jal,
     output reg        Jalr,
+    output reg        Csr,
+    output reg        Mret,
+    output reg        Ecall,
     output reg [3:0]  alu_control      // widened to 4 bits
 );
 
@@ -62,6 +65,7 @@ module control (
         RegWrite = 0; MemRead = 0; MemWrite = 0;
         MemToReg = 0; ALUSrc = 0;  Branch = 0;
         Lui = 0; Auipc = 0; Jal = 0; Jalr = 0;
+        Csr = 0; Mret = 0; Ecall = 0;
         alu_control = 4'b0000;
 
         case (opcode)
@@ -97,6 +101,14 @@ module control (
             7'b0010111: begin RegWrite = 1; Auipc = 1; ALUSrc = 1; end // auipc
             7'b1101111: begin RegWrite = 1; Jal = 1; end               // jal
             7'b1100111: begin RegWrite = 1; Jalr = 1; end              // jalr
+            7'b1110011: begin                      // SYSTEM
+                if (funct3 == 3'b000) begin
+                    if (instr[31:20] == 12'h302)      Mret  = 1;   // mret
+                    else if (instr[31:20] == 12'h000) Ecall = 1;   // ecall
+                end else begin
+                    Csr = 1; RegWrite = 1;         // csr instruction: rd gets the old value
+                end
+            end
 
             default: ;
         endcase
