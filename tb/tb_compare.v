@@ -7,7 +7,7 @@ module tb_compare;
     integer t_sc = 0, t_pp = 0;
     wire [31:0] dbg_sc, dbg_pp;
 
-    riscv_core sc (.clk(clk), .reset(reset), .dbg(dbg_sc));
+    riscv_core sc (.clk(clk),.ext_irq(1'b0), .reset(reset), .dbg(dbg_sc));
     riscv_pipe #(.FILE("program.mem")) pp (.clk(clk), .reset(reset), .dbg(dbg_pp));
 
     always #5 clk = ~clk;

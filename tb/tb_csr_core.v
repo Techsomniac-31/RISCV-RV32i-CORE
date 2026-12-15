@@ -7,6 +7,7 @@ module tb_csr_core;
 
     riscv_core #(.FILE("csr_test.mem")) dut (
         .clk(clk),
+        .ext_irq(1'b0),
         .reset(reset),
         .dbg(dbg)
     );

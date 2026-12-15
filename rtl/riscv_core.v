@@ -2,6 +2,7 @@
 module riscv_core #(parameter FILE = "program.mem") (
     input         clk,
     input         reset,
+    input         ext_irq,        // external interrupt line (level)
     output [31:0] dbg
 );
     reg  [31:0] pc;
@@ -10,7 +11,6 @@ module riscv_core #(parameter FILE = "program.mem") (
     wire        RegWrite, MemRead, MemWrite, MemToReg, ALUSrc, Branch;
     wire        Lui, Auipc, Jal, Jalr, Csr, Mret, Ecall;
     wire [3:0]  alu_control;
-    wire        ext_irq = 1'b0;                 // becomes a port in Part 17
 
     // ---- Fetch ----
     imem #(.FILE(FILE)) u_imem (.addr(pc), .instr(instr));
@@ -24,22 +24,26 @@ module riscv_core #(parameter FILE = "program.mem") (
 
     imm_gen u_imm (.instr(instr), .imm(imm));
 
-    regfile u_rf (.clk(clk), .we(RegWrite),
+    // ---- Interrupt: the current instruction is suppressed ----
+    wire        irq_pending;
+    wire        take_irq = irq_pending;
+
+    regfile u_rf (.clk(clk), .we(RegWrite & ~take_irq),
                   .rs1(instr[19:15]), .rs2(instr[24:20]), .rd(instr[11:7]),
                   .wd(write_data), .rd1(rd1), .rd2(rd2));
 
     // ---- CSR unit ----
     wire [2:0]  funct3 = instr[14:12];
     wire [31:0] csr_rdata, mtvec_o, mepc_o;
-    wire        irq_pending;
-    wire [1:0]  csr_op   = Csr ? funct3[1:0] : 2'b00;           // 01 write, 10 set, 11 clear
+    wire [1:0]  csr_op   = (Csr & ~take_irq) ? funct3[1:0] : 2'b00;
     wire [31:0] csr_wval = funct3[2] ? {27'b0, instr[19:15]} : rd1;
 
     csr u_csr (.clk(clk), .reset(reset),
                .csr_op(csr_op), .csr_addr(instr[31:20]),
                .csr_wval(csr_wval), .csr_rdata(csr_rdata),
-               .trap_enter(Ecall), .trap_pc(pc), .trap_cause(32'd11),
-               .mret(Mret), .ext_irq(ext_irq),
+               .trap_enter(take_irq | Ecall), .trap_pc(pc),
+               .trap_cause(take_irq ? 32'h8000000B : 32'd11),
+               .mret(Mret & ~take_irq), .ext_irq(ext_irq),
                .mtvec_o(mtvec_o), .mepc_o(mepc_o), .irq_pending(irq_pending));
 
     // ---- Execute ----
@@ -54,7 +58,7 @@ module riscv_core #(parameter FILE = "program.mem") (
     wire branch_taken = Branch & cond;
 
     // ---- Memory ----
-    dmem u_dmem (.clk(clk), .mem_write(MemWrite), .funct3(funct3),
+    dmem u_dmem (.clk(clk), .mem_write(MemWrite & ~take_irq), .funct3(funct3),
                  .addr(alu_result), .wdata(rd2), .rdata(mem_rdata));
 
     // ---- Write back ----
@@ -65,9 +69,9 @@ module riscv_core #(parameter FILE = "program.mem") (
                         MemToReg     ? mem_rdata :
                                        alu_result;
 
-    // ---- Next PC ----
+    // ---- Next PC (an interrupt or ecall goes to the handler) ----
     wire [31:0] jalr_target = (rd1 + imm) & 32'hFFFFFFFE;
-    wire [31:0] pc_next = Ecall                 ? mtvec_o     :
+    wire [31:0] pc_next = (take_irq | Ecall)    ? mtvec_o     :
                           Mret                  ? mepc_o      :
                           Jalr                  ? jalr_target :
                           (Jal | branch_taken)  ? (pc + imm)  :

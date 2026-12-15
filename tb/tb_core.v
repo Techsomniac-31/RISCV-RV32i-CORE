@@ -24,7 +24,7 @@ module tb_core;
     reg reset = 1;
     integer errors = 0;
 
-    riscv_core dut (.clk(clk), .reset(reset));
+    riscv_core dut (.clk(clk),.ext_irq(1'b0), .reset(reset));
 
     always #5 clk = ~clk;
 
