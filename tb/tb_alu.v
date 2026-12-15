@@ -21,6 +21,7 @@
 
 
 module tb_alu;
+
     reg  [31:0] a, b;
     reg  [3:0]  ctrl;
     wire [31:0] result;
@@ -74,6 +75,9 @@ module tb_alu;
         a = 32'hFFFFFFFF; b = 1;  ctrl = 4'b1001; check(32'd0);         // sltu
         a = 1;            b = 2;  ctrl = 4'b1000; check(32'd1);         // slt: 1 < 2
         a = 2;            b = 1;  ctrl = 4'b1000; check(32'd0);         // slt: 2 < 1
+        a = 32'h7FFFFFFF; b = 1;           ctrl = 4'b1010; check(32'h7FFFFFFF);  // sadd clamps high
+        a = 32'h80000000; b = 32'hFFFFFFFF; ctrl = 4'b1010; check(32'h80000000);  // sadd clamps low
+        a = 100;          b = 100;         ctrl = 4'b1010; check(32'd200);        // sadd, no overflow
 
         if (errors == 0) $display("ALL TESTS PASSED");
         else             $display("%0d TESTS FAILED", errors);

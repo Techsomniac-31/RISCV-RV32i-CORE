@@ -109,6 +109,10 @@ module control (
                     Csr = 1; RegWrite = 1;         // csr instruction: rd gets the old value
                 end
             end
+            7'b0001011: begin                      // custom-0: sadd
+                RegWrite = 1;
+                alu_control = 4'b1010;
+            end
 
             default: ;
         endcase

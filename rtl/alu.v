@@ -29,6 +29,9 @@ module alu (
     output            zero
 );
 
+    wire [31:0] sum = a + b;
+    wire ovf = (a[31] == b[31]) && (sum[31] != a[31]);   // signed overflow
+
     always @(*) begin
         case (alu_control)
             4'b0000: result = a + b;                                       // add
@@ -41,6 +44,7 @@ module alu (
             4'b0111: result = $signed(a) >>> b[4:0];                       // sra
             4'b1000: result = ($signed(a) < $signed(b)) ? 32'd1 : 32'd0;   // slt
             4'b1001: result = (a < b) ? 32'd1 : 32'd0;                     // sltu
+                        4'b1010: result = ovf ? (a[31] ? 32'h80000000 : 32'h7FFFFFFF) : sum;   // sadd (custom)
             default: result = 32'b0;
         endcase
     end
